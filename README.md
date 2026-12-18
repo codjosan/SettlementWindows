@@ -26,7 +26,7 @@ The baseline contains 20 passing tests. With book seed 1729, the benchmark const
 | engine.py | Public interfaces and fully fixed lattice/risk branches |
 | reconcile.py | Full-book comparison command, ready to use once live-window lattice pricing is implemented |
 
-The work to complete is indexed ledger ingestion, the compressed lattice and its bound, live-window Greeks, and the incremental portfolio. The milestone tests exercise these interfaces and initially raise `NotImplementedError`. The five sessions below can be built in order.
+The work to complete is indexed ledger ingestion, the compressed lattice and its bound, live-window Greeks, and the incremental portfolio. The milestone tests exercise these interfaces and initially raise `NotImplementedError`.  
 
 ## Contract and clock conventions
 
