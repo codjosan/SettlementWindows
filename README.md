@@ -43,47 +43,6 @@ For relative positive integer weights w and total W, store the known numerator F
 
 K and H above are in USD. Contract input strikes and ledger prices are integer cents. The collar excludes the underlying holding and its upside leg can produce a negative cashflow. All four payoffs have absolute slope at most one.
 
-## Five implementation sessions
-
-### 1. Fixing ledger
-
-Implement `FixingLedger.ingest`. Tape order is receipt order, with contiguous sequence numbers beginning at 1. Publication day is inclusive. Identical redelivery is idempotent even after later events. A reused ID with different content, sequence gap or decreasing receipt day is invalid. Validate before committing, so a corrected event can reuse a rejected sequence.
-
-Each (asset, fixing day) has a mark and version. Official prints use version 1 and revisions use higher versions. A higher version may arrive first. Stale versions are ignored. A conflicting price for the current official version is invalid. A version-only change updates the mark without dirtying its numeric price. A fallback is version 0. If the slot is empty, freeze the latest effective price of the same asset on a strictly earlier fixing day, as known at receipt. Use the asset anchor if none exists. Later revisions to the source cannot rewrite that frozen value. An official print for the fallback slot supersedes it. Compare every prefix against the reference projection. The example tape exercises fallback, late print and revision over three days.
-
-### 2. Compressed running-average lattice
-
-Implement `lattice` using the same daily tree as the reference. With h = 1/365 and annual vol v, the up factor is u = exp(v sqrt(h)), down is 1/u, and the up probability is 1/(1+u). This zero-rate tree preserves the expected spot. For v = 0 all paths give the current spot. A gap of three calendar days takes three transitions even if only the last day fixes. The exhaustive reference is exact for this discrete pricing law up to floating-point roundoff.
-
-Track spot node and accumulated weighted contribution. Compress only the average dimension at each node. Return PV, a dollar error bound and measured peak live states on a single time level. A cap of B bins permits at most (t+1)B states at day t. The 12-step fixture requires error at most $0.01 with 257 bins at $100 spot. Additional grids of 4 and 32 bins exercise coarse compression.
-
-### 3. Error bound and conditional Greeks
-
-Derive a bound for the actual merging or interpolation rule you implement. Use USD units throughout the proof or show the conversion from weighted sums. For example, a projection that perturbs each path contribution by at most e per step can propagate the accumulated perturbations through a 1-Lipschitz payoff. Include every projection, even on a non-fixing day if your method projects there. Include endpoints or account for clipping. A difference between successive grids alone cannot certify error. On the 257-bin fixture the reported bound must also be at most $1.00.
-
-Implement delta per $1 spot and vega per 1.00 absolute annual vol. Hold historical prices fixed on both bump legs. Document bumps and behavior at zero vol, payoff kinks and the upper limit of the supported vol range. Compare the live-window result with the one-step analytic derivative and settled risk with literal zeros.
-
-### 4. Conditioned scenario reconciliation
-
-Use the supplied streaming Monte Carlo as a separate pricing route. Each scenario contains one full future path per active asset. Options on the same asset reuse that path. The three synthetic asset streams are independent. Prefix fixings are constants. Preserve each option's standard error and retain zero variance for settled cashflows.
-
-Run `python3 -m settlementwindows.reconcile --bins 65` after implementing the lattice. Add `--rows` for the 600 per-option records. The report compares each price gap with a 95% pointwise normal half-width and the lattice bound. A separate simultaneous check uses each payoff's attainable range and a Hoeffding bound with a union bound over the book. This check allows for dependence across contracts and can be conservative. Inspect interval widths as well as misses. The run fails on a simultaneous miss. A particular 2,000-scenario sample can miss a confidence band even with a correct implementation.
-
-### 5. Incremental repricing and replay
-
-Implement `Portfolio` with an index from (asset, fixing day) to contract IDs. Cache quotes by ID. At a frozen valuation close, an incoming same-day revision should recompute exactly those contracts referencing a changed effective price, including settled contracts. A duplicate, stale or version-only event should produce zero valuation calls. The supplied milestone records the actual calls via the price callback and compares every cached quote to a fresh full reprice. A move to a new valuation day or a market shock needs an explicit rebuild in this starter.
-
-Compare tape, effective state and sorted quote hashes on independent replays. Hash canonical records and encode float PVs with `float.hex()` for same-runtime comparison. Time initial build, incremental updates and full rebuilds separately on the 600-contract book, with wall time and number of contracts repriced. Run `python3 -m settlementwindows.replay_benchmark --size 600 --bins 65` after completing the portfolio. It compares actual valuation calls and every cached quote at four successive arrivals, then rebuilds from the tape. Report the Python version alongside the output.
-
-## Run one milestone at a time
-
-```bash
-python3 -m unittest discover -s milestones -p 'test_01*.py' -v
-python3 -m unittest discover -s milestones -p 'test_02*.py' -v
-python3 -m unittest discover -s milestones -p 'test_03*.py' -v
-python3 -m unittest discover -s milestones -p 'test_04*.py' -v
-python3 -m unittest discover -s milestones -p 'test_05*.py' -v
-```
 
 ## Hand calculation and desktop limits
 
